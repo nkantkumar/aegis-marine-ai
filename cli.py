@@ -2,6 +2,7 @@ import os
 import sys
 import time
 import json
+import glob
 from dotenv import load_dotenv
 from rich.console import Console
 from rich.panel import Panel
@@ -11,7 +12,7 @@ from rich import print as rprint
 
 load_dotenv()
 
-from graph import negotiation_graph
+from engine.graph import negotiation_graph
 
 console = Console()
 
@@ -24,9 +25,29 @@ def print_welcome_banner():
     console.print("-" * 80 + "\n")
 
 
+def load_bank_cards() -> list:
+    """
+    Dynamically loads all Bank Agent Cards from the banks/ directory.
+    """
+    bank_cards = []
+    bank_files = glob.glob("banks/*.json")
+    for file_path in bank_files:
+        try:
+            with open(file_path, "r") as f:
+                card_data = json.load(f)
+                # Keep filename baseline reference
+                card_data["filename"] = os.path.basename(file_path)
+                bank_cards.append(card_data)
+        except Exception as e:
+            console.print(f"[bold red]Error loading bank card from {file_path}: {str(e)}[/bold red]")
+    # Sort by name for consistent menu ordering
+    bank_cards.sort(key=lambda x: x.get("name", ""))
+    return bank_cards
+
+
 def configure_simulation() -> dict:
     """
-    Guides the user to configure the negotiation profiles or use defaults.
+    Guides the user to configure the negotiation profiles.
     """
     console.print("[bold yellow]>>> CONFIGURING COMPANY AGENT PROFILE[/bold yellow]")
     c_name = Prompt.ask("Company Name", default="Aegis Marine AI")
@@ -39,27 +60,6 @@ def configure_simulation() -> dict:
     c_min_val = float(Prompt.ask("Minimum Valuation Floor ($ Millions)", default="20.0"))
     c_persona = Prompt.ask("Company Agent Personality", choices=["Visionary", "Pragmatic", "Aggressive"], default="Visionary")
     
-    console.print("\n[bold magenta]>>> CONFIGURING BANK AGENT PROFILE[/bold magenta]")
-    b_name = Prompt.ask("Bank / Fund Name", default="Silicon Valley Bank")
-    b_persona = Prompt.ask("Bank Agent Personality", choices=["Conservative", "Growth", "Venture"], default="Venture")
-    
-    # Establish bank rules based on persona selection
-    if b_persona == "Conservative":
-        b_risk = "Low"
-        b_target_eq = 20.0
-        b_max_val = 18.0
-        b_board = 2
-    elif b_persona == "Growth":
-        b_risk = "Medium"
-        b_target_eq = 15.0
-        b_max_val = 25.0
-        b_board = 1
-    else: # Venture
-        b_risk = "High"
-        b_target_eq = 10.0
-        b_max_val = 35.0
-        b_board = 1
-        
     company_profile = {
         "name": c_name,
         "sector": c_sector,
@@ -69,25 +69,54 @@ def configure_simulation() -> dict:
         "personality": c_persona
     }
     
-    bank_profile = {
-        "name": b_name,
-        "personality": b_persona,
-        "risk_appetite": b_risk,
-        "target_equity": b_target_eq,
-        "max_valuation": b_max_val,
-        "board_demand": b_board
-    }
+    # Load and display Bank Agent Cards dynamically
+    console.print("\n[bold magenta]>>> LOADING AVAILABLE BANK AGENT CARDS[/bold magenta]")
+    bank_cards = load_bank_cards()
+    
+    if not bank_cards:
+        console.print("[bold red]No bank agent cards found in banks/! Exiting.[/bold red]")
+        sys.exit(1)
+        
+    # Render bank card options in a beautiful table
+    card_table = Table(title="Select Target Bank Agent", show_header=True, header_style="bold magenta")
+    card_table.add_column("Option #", style="cyan")
+    card_table.add_column("Bank Name", style="bold white")
+    card_table.add_column("Risk Appetite", style="yellow")
+    card_table.add_column("Target Equity", style="green")
+    card_table.add_column("Board Seats", style="magenta")
+    card_table.add_column("Sector Multiples", style="dim white")
+    
+    for idx, card in enumerate(bank_cards, 1):
+        multiples_str = ", ".join([f"{k}: {v}x" for k, v in card.get("valuation_multiples", {}).items()])
+        card_table.add_row(
+            str(idx),
+            card.get("name", "Unknown"),
+            card.get("risk_appetite", "Medium"),
+            f"{card.get('target_equity', 15.0):.1f}%",
+            f"{card.get('board_demand', 1)} seats",
+            multiples_str
+        )
+    console.print(card_table)
+    
+    choice_idx = int(Prompt.ask(
+        f"Choose Bank Agent Card (1-{len(bank_cards)})", 
+        choices=[str(i) for i in range(1, len(bank_cards) + 1)], 
+        default="3"
+    ))
+    selected_bank_card = bank_cards[choice_idx - 1]
+    
+    console.print(f"\n[bold green]Selected Bank: {selected_bank_card['name']}[/bold green]")
+    console.print(f"[dim]{selected_bank_card.get('description', '')}[/dim]")
     
     return {
         "company_profile": company_profile,
-        "bank_profile": bank_profile
+        "bank_profile": selected_bank_card
     }
 
 
 def run_cli_simulation():
     print_welcome_banner()
     
-    # Check if Gemini key is available for LLM features
     if os.getenv("GEMINI_API_KEY"):
         console.print("✨ [bold green]GEMINI_API_KEY found![/bold green] Agents will use live Gemini LLM negotiation reasoning.\n")
     else:
@@ -113,9 +142,7 @@ def run_cli_simulation():
     
     last_thought_idx = 0
     
-    # Run the compiled LangGraph and stream updates
     for output in negotiation_graph.stream(initial_state):
-        # Determine which node ran
         node_name = "company" if "company" in output else "bank"
         state = output[node_name]
         
@@ -130,7 +157,7 @@ def run_cli_simulation():
                 time.sleep(1)
             last_thought_idx = len(thoughts)
             
-        # Display dialog message
+        # Display dialogue message
         msg = state["messages"][-1]
         if msg["role"] == "company":
             console.print(Panel(
@@ -150,10 +177,8 @@ def run_cli_simulation():
         console.print("\n" + "."*40 + "\n")
         time.sleep(1.5)
         
-        # Keep track of final state
         final_state = state
 
-    # Compile outcome metrics
     status = final_state["status"]
     turns_count = final_state["turns"]
     
@@ -162,7 +187,6 @@ def run_cli_simulation():
     console.print("="*80 + "\n", style="bold blue")
     
     if status == "accepted":
-        # Create a beautiful Term Sheet certificate
         term_table = Table(title="📝 SIGNED TERM SHEET", show_header=True, header_style="bold green")
         term_table.add_column("Terms Clause", style="cyan")
         term_table.add_column("Agreed Detail", style="bold white")
@@ -178,7 +202,6 @@ def run_cli_simulation():
         console.print(term_table)
         console.print("\n🎉 [bold green]Congratulations! The Agents have reached a mutually beneficial agreement.[/bold green]\n")
         
-        # Write term sheet details to file
         with open("term_sheet.json", "w") as f:
             json.dump({
                 "company": final_state["company_profile"]["name"],
@@ -192,7 +215,6 @@ def run_cli_simulation():
         console.print("Saved Term Sheet details to [file:///Users/nishi/Documents/GitHub/aegis-marine-ai/term_sheet.json].\n")
         
     else:
-        # Deal failed
         console.print(f"❌ [bold red]Deal failed to close.[/bold red] Reason: Agents reached status '{status.upper()}' after {turns_count} turns.")
         
         fail_table = Table(title="Last Counter-Proposal Terms", show_header=True, header_style="bold red")

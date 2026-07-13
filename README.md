@@ -2,26 +2,46 @@
 
 A stateful multi-agent system built using **LangGraph**, **FastAPI**, and **Rich**. 
 
-This system models a turn-based negotiation arena where an AI representing a startup (Company Agent) negotiates investment terms (funding, equity dilution, board seats) with an AI representing an investment bank (Bank Agent).
+This system models a turn-based negotiation arena where an AI representing a startup (Company Agent) negotiates investment terms (funding, equity dilution, board seats) with an AI representing an investment bank (Bank Agent) defined by a **Bank Agent Card**.
 
-## Architecture Overview
+---
 
-```mermaid
-graph TD
-    Start([Start]) --> Company[Company Agent Node]
-    Company --> Router1{Router Decision}
-    Router1 -- Counter-Offer --> Bank[Bank Agent Node]
-    Router1 -- Accept / Walk Away / Max Turns --> End([End & Finalize Term Sheet])
-    Bank --> Router2{Router Decision}
-    Router2 -- Counter-Offer --> Company
-    Router2 -- Accept / Walk Away / Max Turns --> End
+## Standard Project Structure
+
+```
+aegis-marine-ai/
+├── requirements.txt
+├── README.md
+├── cli.py                  # Root CLI runner
+├── server.py               # Root FastAPI server
+├── models/
+│   ├── __init__.py
+│   └── agent_card.py       # Pydantic models for BankAgentCard and CompanyProfile
+├── banks/
+│   ├── goldman_sachs.json  # Pre-configured Bank Agent Cards
+│   ├── jp_morgan.json
+│   └── silicon_valley_bank.json
+└── engine/
+    ├── __init__.py
+    ├── state.py            # Shared negotiation state schema
+    ├── agents.py           # Agent nodes & decision logics
+    └── graph.py            # LangGraph turn-routing state graph
 ```
 
-1. **State Management (`state.py`)**: Stores dialogue messages, valuation, equity, board seats, agent profiles, and current status.
-2. **Agent Nodes (`agents.py`)**: Defines prompts and behaviors for the Company (Visionary, Pragmatic, Aggressive) and Bank (Conservative, Growth, Venture) agent personas. Runs LLM reasoning (via Gemini) with a built-in deterministic simulation model fallback.
-3. **Graph Workflow (`graph.py`)**: Orchestrates the agents using a Compiled LangGraph with conditional turn-routing.
-4. **CLI Simulator (`cli.py`)**: Interactive terminal console with speech bubbles and formatted cards.
-5. **REST API Server (`server.py`)**: Web server providing synchronous runs and stateful turn-by-turn API sessions.
+---
+
+## What is a Bank Agent Card?
+
+A **Bank Agent Card** represents the criteria, personality, and constraints of a given investment partner. It is stored as a Pydantic model (`models/agent_card.py`) and serialized as JSON (`banks/*.json`).
+
+### Standard Card Schema:
+* `name`: Bank's name.
+* `description`: Overview of target investment thesis.
+* `personality`: Negotiating style (`Conservative`, `Growth`, `Venture`).
+* `risk_appetite`: Tolerances (`Low`, `Medium`, `High`).
+* `target_equity`: Minimum desired equity stake (e.g. `15.0` for 15%).
+* `board_demand`: Desired board seats count (e.g. `2`).
+* `valuation_multiples`: Sector valuation multipliers of funding goal (`{"SaaS": 7.0, "DeepTech": 5.0}`). Max valuation is dynamically calculated: `funding_goal * sector_multiple`.
 
 ---
 
@@ -53,7 +73,7 @@ Run the simulator directly in your terminal:
 ```bash
 python cli.py
 ```
-You will be prompted to configure the company pitch, funding targets, and agent personalities. Press **Enter** to accept the default settings and watch the agents negotiate.
+You will be prompted to select from the dynamically loaded **Bank Agent Cards** in the `banks/` directory, and enter company specs.
 
 On a successful deal, a signed `term_sheet.json` is generated in the workspace root.
 
@@ -85,12 +105,16 @@ curl -X POST "http://127.0.0.1:8000/negotiate/run" \
          "personality": "Visionary"
        },
        "bank_profile": {
-         "name": "Silicon Valley Bank",
-         "personality": "Venture",
-         "risk_appetite": "High",
-         "target_equity": 10.0,
-         "max_valuation": 35.0,
-         "board_demand": 1
+         "name": "Goldman Sachs",
+         "description": "Bulge-bracket firm.",
+         "personality": "Conservative",
+         "risk_appetite": "Low",
+         "target_equity": 20.0,
+         "board_demand": 2,
+         "valuation_multiples": {
+           "SaaS": 5.0,
+           "DeepTech": 3.5
+         }
        }
      }'
 ```
@@ -102,11 +126,19 @@ curl -X POST "http://127.0.0.1:8000/negotiate/start" \
      -H "Content-Type: application/json" \
      -d '{
        "company_profile": {"name": "Alpha Corp", "sector": "SaaS", "pitch": "HR Automation", "funding_goal": 2.0, "min_valuation": 10.0, "personality": "Pragmatic"},
-       "bank_profile": {"name": "Goldman Sachs", "personality": "Conservative", "risk_appetite": "Low", "target_equity": 20.0, "max_valuation": 12.0, "board_demand": 1}
+       "bank_profile": {
+         "name": "Silicon Valley Bank",
+         "description": "Venture lender.",
+         "personality": "Venture",
+         "risk_appetite": "High",
+         "target_equity": 10.0,
+         "board_demand": 1,
+         "valuation_multiples": {"SaaS": 9.5}
+       }
      }'
 ```
 
-Step 2: Advance the negotiation by one turn (replace `<session_id>` with the returned ID):
+Step 2: Advance the negotiation by one turn:
 ```bash
 curl -X POST "http://127.0.0.1:8000/negotiate/step/<session_id>"
 ```
