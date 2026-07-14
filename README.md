@@ -20,7 +20,8 @@ aegis-marine-ai/
 ├── banks/
 │   ├── goldman_sachs.json  # Pre-configured Bank Agent Cards
 │   ├── jp_morgan.json
-│   └── silicon_valley_bank.json
+│   ├── silicon_valley_bank.json
+│   └── deutsche_bank.json
 └── engine/
     ├── __init__.py
     ├── state.py            # Shared negotiation state schema
@@ -36,7 +37,7 @@ A **Bank Agent Card** represents the criteria, personality, and constraints of a
 
 ### Standard Card Schema:
 * `name`: Bank's name.
-* `description`: Overview of target investment thesis.
+* `description`: Overview of target investment style.
 * `personality`: Negotiating style (`Conservative`, `Growth`, `Venture`).
 * `risk_appetite`: Tolerances (`Low`, `Medium`, `High`).
 * `target_equity`: Minimum desired equity stake (e.g. `15.0` for 15%).
@@ -45,52 +46,86 @@ A **Bank Agent Card** represents the criteria, personality, and constraints of a
 
 ---
 
-## Getting Started
+## Setup Instructions
 
-### 1. Setup Environment and Dependencies
-Create a Python virtual environment and install the required libraries:
+Ensure you have Python 3.10+ and Node.js 18+ installed on your machine.
+
+### 1. Backend Setup (FastAPI & LangGraph)
+
+Create a Python virtual environment and install the required packages:
+
 ```bash
 # Create a virtual environment
 python3 -m venv venv
+
+# Activate the virtual environment
 source venv/bin/activate
 
 # Install dependencies
 pip install -r requirements.txt
 ```
 
-### 2. Configure API Keys (Optional)
+*(Optional)* Configure API Keys:
 If you want to use the live Gemini LLM for agent reasoning, create a `.env` file in the root directory:
 ```bash
 GEMINI_API_KEY=your_gemini_api_key_here
 ```
 *Note: If no API key is specified, the system automatically falls back to a deterministic strategic model to generate high-fidelity dialogues and negotiations.*
 
+### 2. Frontend Setup (Next.js & Tailwind CSS)
+
+Navigate to the `frontend/` directory and install the packages:
+
+```bash
+# Go to the frontend directory
+cd frontend
+
+# Install Node modules
+npm install
+```
+
+---
+
+## Running the Application Locally
+
+To test the entire application, you will run the backend API server and the frontend Next.js development server simultaneously in two separate terminals.
+
+### Step 1: Start the Backend API Server
+In your first terminal, run:
+```bash
+# If using pyenv/shims, call the virtual environment binary directly:
+./venv/bin/python -m uvicorn server:app --reload --port 8000
+```
+Your backend will start running on **[http://127.0.0.1:8000](http://127.0.0.1:8000)**. 
+- Swagger documentation is available at: **[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)**.
+
+### Step 2: Start the Next.js Frontend Dev Server
+In your second terminal, run:
+```bash
+cd frontend
+npm run dev
+```
+The frontend will start running on **[http://localhost:3000](http://localhost:3000)**. 
+
+Open your browser, navigate to the page, select a bank card, fill out your startup profile, and start simulating negotiations!
+
 ---
 
 ## Running the CLI Simulation
 
-Run the simulator directly in your terminal:
-```bash
-python cli.py
-```
-You will be prompted to select from the dynamically loaded **Bank Agent Cards** in the `banks/` directory, and enter company specs.
+If you prefer to run the simulation directly in the terminal without a web browser:
 
-On a successful deal, a signed `term_sheet.json` is generated in the workspace root.
+```bash
+# Force the venv Python binary to bypass pyenv shim overrides
+./venv/bin/python cli.py
+```
+You will be prompted to select from the dynamically loaded **Bank Agent Cards** in the `banks/` directory, and enter company specs. On a successful deal, a signed `term_sheet.json` is generated.
 
 ---
 
-## Running the API Server
+## REST API Endpoint Usage
 
-Start the FastAPI server:
-```bash
-uvicorn server:app --reload
-```
-Once running, the interactive Swagger documentation will be available at:
-👉 **[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)**
-
-### API Endpoint Usage
-
-#### 1. Execute a Full Negotiation
+### 1. Execute a Full Negotiation
 Run a full simulation from start to finish in one request:
 ```bash
 curl -X POST "http://127.0.0.1:8000/negotiate/run" \
@@ -119,7 +154,7 @@ curl -X POST "http://127.0.0.1:8000/negotiate/run" \
      }'
 ```
 
-#### 2. Stateful Step-by-Step Negotiation
+### 2. Stateful Step-by-Step Negotiation
 Step 1: Start a stateful session (returns a `session_id` and the first pitch):
 ```bash
 curl -X POST "http://127.0.0.1:8000/negotiate/start" \
@@ -138,7 +173,7 @@ curl -X POST "http://127.0.0.1:8000/negotiate/start" \
      }'
 ```
 
-Step 2: Advance the negotiation by one turn:
+Step 2: Advance the negotiation by one turn (replace `<session_id>` with the returned ID):
 ```bash
 curl -X POST "http://127.0.0.1:8000/negotiate/step/<session_id>"
 ```
