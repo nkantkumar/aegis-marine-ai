@@ -1,5 +1,7 @@
 import os
 import uuid
+import glob
+import json
 from typing import Dict, Any, List, Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -53,6 +55,23 @@ def read_root():
         "description": "Welcome to the A2A Negotiation Engine. Use the endpoints to negotiate.",
         "docs_url": "/docs"
     }
+
+
+@app.get("/negotiate/banks", response_model=List[BankAgentCard])
+def get_banks():
+    """
+    Returns all registered Bank Agent Cards from the banks/ configuration folder.
+    """
+    bank_cards = []
+    bank_files = glob.glob("banks/*.json")
+    for file_path in bank_files:
+        try:
+            with open(file_path, "r") as f:
+                bank_cards.append(json.load(f))
+        except Exception:
+            pass
+    bank_cards.sort(key=lambda x: x.get("name", ""))
+    return bank_cards
 
 
 @app.post("/negotiate/run", response_model=Dict[str, Any])
