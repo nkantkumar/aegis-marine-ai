@@ -16,9 +16,9 @@ def route_negotiation(state: NegotiationState) -> str:
         return END
         
     if turns % 2 == 1:
-        return "bank"
-    else:
         return "company"
+    else:
+        return "bank"
 
 
 # Create the state graph
@@ -29,7 +29,7 @@ builder.add_node("company", company_agent_node)
 builder.add_node("bank", bank_agent_node)
 
 # Set entry point
-builder.set_entry_point("company")
+builder.set_entry_point("bank")
 
 # Add conditional edges
 builder.add_conditional_edges(

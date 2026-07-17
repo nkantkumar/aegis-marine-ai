@@ -1,0 +1,14 @@
+{
+  "name": "Banco Santander",
+  "description": "Global financial services leader based in Spain. Seeks scalable business models and digital platforms with a clear path to profitability. Balanced, growth-focused negotiations.",
+  "personality": "Growth",
+  "risk_appetite": "Medium",
+  "target_equity": 15.0,
+  "board_demand": 1,
+  "valuation_multiples": {
+    "SaaS": 7.0,
+    "FinTech": 6.0,
+    "Biotech": 5.5,
+    "DeepTech": 5.0
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Commerzbank",
+  "description": "Leading German commercial bank. Extremely rigorous and methodical underwriting, conservative valuation multiples, demands solid equity stakes and strategic board oversight.",
+  "personality": "Conservative",
+  "risk_appetite": "Low",
+  "target_equity": 20.0,
+  "board_demand": 2,
+  "valuation_multiples": {
+    "SaaS": 5.0,
+    "FinTech": 4.5,
+    "Biotech": 4.0,
+    "DeepTech": 3.5
+  }
+}

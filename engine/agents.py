@@ -71,31 +71,6 @@ def simulate_company_agent(state: NegotiationState) -> AgentDecision:
     seats = state["board_seats"]
     turns = state["turns"]
     
-    # Turn 0: Initial Pitch
-    if turns == 0:
-        initial_val = goal / 0.10  # 10% dilution default base
-        if persona == "visionary":
-            initial_val = goal / 0.08  # 8% dilution ($62.5M for $5M)
-            thought = f"We are building the future of {prof['sector']}. Let's pitch a premium valuation of ${initial_val:.1f}M (8% equity) based on our innovative platform."
-            msg = f"Hello, I represent {prof['name']}. We are raising ${goal:.1f}M at a ${initial_val:.1f}M pre-money valuation (8.0% equity). Our technology in {prof['sector']} is positioned to capture a major market share. Here is our deck."
-        elif persona == "aggressive":
-            initial_val = goal / 0.07  # 7% dilution ($71.4M for $5M)
-            thought = f"Let's anchor high at ${initial_val:.1f}M (7% equity) to give us maximum leverage. The bank will try to pull us down."
-            msg = f"Greeting. {prof['name']} is raising ${goal:.1f}M for 7.0% equity, valuing the company at ${initial_val:.1f}M. We have strong traction and multiple term sheets in discussion, so we are moving fast."
-        else: # pragmatic
-            initial_val = goal / 0.12  # 12% dilution ($41.7M for $5M)
-            thought = f"Let's start with a reasonable pitch of ${initial_val:.1f}M valuation (12% equity) to build a collaborative relationship early."
-            msg = f"Thank you for meeting. {prof['name']} is seeking ${goal:.1f}M in capital for 12.0% equity (${initial_val:.1f}M valuation). We have a robust model in {prof['sector']} and want a partner who can add long-term strategic value."
-            
-        return AgentDecision(
-            thought=thought,
-            message=msg,
-            action="counter",
-            valuation=round(initial_val, 2),
-            equity=round(goal / initial_val * 100, 2),
-            board_seats=0
-        )
-    
     # Negotiation turns
     current_implied_val = goal / (eq / 100.0) if eq > 0 else val
     
@@ -153,6 +128,35 @@ def simulate_bank_agent(state: NegotiationState) -> AgentDecision:
     turns = state["turns"]
     goal = c_prof["funding_goal"]
     
+    # Turn 0: Initial Outreach Pitch
+    if turns == 0:
+        sector = c_prof["sector"]
+        multiple = multiples.get(sector, 5.0)
+        adjusted_max_val = goal * multiple
+        
+        if persona == "conservative":
+            initial_val = adjusted_max_val * 0.8
+        elif persona == "venture":
+            initial_val = adjusted_max_val * 0.95
+        else: # growth
+            initial_val = adjusted_max_val * 0.88
+            
+        initial_val = round(initial_val, 2)
+        initial_equity = round((goal / initial_val) * 100, 2)
+        initial_seats = board_demand
+        
+        thought = f"Outreaching to {c_prof['name']} (mid-size firm in {sector}). Proposing to invest ${goal:.1f}M at a ${initial_val:.1f}M valuation ({initial_equity}% equity) with {initial_seats} board seat(s)."
+        msg = f"Hello. We represent {b_prof['name']}. We have been tracking your firm's growth in {sector} and would like to propose a capital injection. We are prepared to invest ${goal:.1f}M at a pre-money valuation of ${initial_val:.1f}M (resulting in a {initial_equity}% equity stake), with {initial_seats} board seat(s) on your board."
+        
+        return AgentDecision(
+            thought=thought,
+            message=msg,
+            action="counter",
+            valuation=initial_val,
+            equity=initial_equity,
+            board_seats=initial_seats
+        )
+
     # Calculate implied valuation from company's proposal
     implied_val = goal / (eq / 100.0) if eq > 0 else val
     
@@ -217,7 +221,7 @@ Their criteria:
 - Target Equity: {other_profile['target_equity']}%
 - Board Seats Demand: {other_profile['board_demand']} seats
 
-Your goal is to raise the target funding at the highest possible valuation (lowest dilution) while ensuring the deal closes.
+Your goal is to evaluate the bank's investment outreach proposal and negotiate the best possible terms (maximize valuation, minimize dilution) or accept if they meet your requirements.
 Adhere closely to your Agent Personality (Visionary, Pragmatic, or Aggressive).
 Analyze the negotiation history and current terms. Output your thought process and message."""
 
@@ -238,7 +242,7 @@ Your counterparty is the company '{other_profile['name']}'. Their profile:
 - Funding Target: ${other_profile['funding_goal']}M
 - Minimum Valuation Floor: ${other_profile['min_valuation']}M
 
-Your goal is to negotiate a deal that fits your risk-reward criteria. Use your sector valuation multiples to determine your max valuation for their sector.
+Your goal is to initiate outreach and negotiate an investment deal with a mid-size company that fits your risk-reward criteria (minimize valuation, maximize equity stake, secure board representation).
 Adhere closely to your Agent Personality (Conservative, Growth, or Venture).
 Analyze the negotiation history and current terms. Output your thought process and message."""
 

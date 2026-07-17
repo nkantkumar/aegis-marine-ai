@@ -111,7 +111,7 @@ def run_full_negotiation(req: StartNegotiationRequest):
 def start_stepwise_negotiation(req: StartNegotiationRequest):
     """
     Initializes a stateful turn-by-turn negotiation session.
-    Automatically runs the first step (Company's initial pitch).
+    Automatically runs the first step (Bank's initial outreach).
     """
     session_id = str(uuid.uuid4())
     
@@ -128,8 +128,8 @@ def start_stepwise_negotiation(req: StartNegotiationRequest):
     }
     
     try:
-        from engine.agents import company_agent_node
-        state = company_agent_node(state)
+        from engine.agents import bank_agent_node
+        state = bank_agent_node(state)
         sessions[session_id] = state
         
         last_thought = state["thought_log"][-1] if state["thought_log"] else ""
@@ -181,9 +181,9 @@ def step_negotiation(session_id: str):
         from engine.agents import company_agent_node, bank_agent_node
         
         if state["turns"] % 2 == 1:
-            state = bank_agent_node(state)
-        else:
             state = company_agent_node(state)
+        else:
+            state = bank_agent_node(state)
             
         sessions[session_id] = state
         
